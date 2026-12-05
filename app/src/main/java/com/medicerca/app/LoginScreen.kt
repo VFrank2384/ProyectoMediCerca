@@ -59,11 +59,15 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
             )
 
             TipoUsuarioRegistro.PACIENTE -> RegistroPacienteScreen(
+                onIniciarSesion = {
+                    tipoRegistroSeleccionado = null
+                    mostrarSeleccionRegistro = false
+                },
                 onVolver = { tipoRegistroSeleccionado = null },
                 onRegistroExitoso = {
                     tipoRegistroSeleccionado = null
                     mostrarSeleccionRegistro = false
-                    onLoginExitoso("paciente")
+                    onLoginExitoso("inicio")
                 }
             )
 

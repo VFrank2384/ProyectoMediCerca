@@ -295,7 +295,7 @@ fun RegistroFarmaciaScreen(onVolver: () -> Unit, onIniciarSesion: () -> Unit) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = { avanzar() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 50.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Azul, contentColor = Color.White)
                 ) {
@@ -372,7 +372,7 @@ private fun CampoFarmacia(
 ) {
     var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value = valor, onValueChange = cambiar, modifier = modifier.fillMaxWidth(),
+        value = valor, onValueChange = cambiar, modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp),
         label = { Text(etiqueta) }, singleLine = true, shape = RoundedCornerShape(13.dp),
         keyboardOptions = KeyboardOptions(keyboardType = if (secreta) KeyboardType.Password else teclado),
         visualTransformation = if (secreta && !visible) PasswordVisualTransformation() else VisualTransformation.None,
@@ -395,7 +395,7 @@ private fun CampoFarmacia(
 @Composable
 private fun MenuFarmacia(etiqueta: String, valor: String, opciones: List<String>, elegir: (String) -> Unit) {
     var abierto by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         OutlinedButton(onClick = { abierto = true }, modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(13.dp)) {
             Text(if (valor.isBlank()) etiqueta else "$etiqueta · $valor", color = AzulOscuro)
