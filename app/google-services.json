@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "82097790263",
+    "project_id": "medicerca-c6ac0",
+    "storage_bucket": "medicerca-c6ac0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:82097790263:android:56f2f0b6869c4526c58eb2",
+        "android_client_info": {
+          "package_name": "com.medicerca.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjq66dyK9yeZkqFubzI8HBhZ9GANqrCzY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
