@@ -1,9 +1,22 @@
 package com.medicerca.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -13,8 +26,23 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,11 +61,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
+fun PantallaLogin(
+    onLoginExitoso: (rutaDestino: String, nombreFarmacia: String) -> Unit
+) {
     val auth = FirebaseAuth.getInstance()
+    val db = FirebaseFirestore.getInstance()
+    val scope = rememberCoroutineScope()
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -50,6 +86,12 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
     val azulOscuro = Color(0xFF1E88E5)
     val azulClaro = Color(0xFF42A5F5)
     val grisTexto = Color(0xFF555555)
+
+    var mostrarRecuperacion by remember { mutableStateOf(false) }
+    if (mostrarRecuperacion) {
+        RecuperarContrasenaScreen(auth, correoInicial = email) { mostrarRecuperacion = false }
+        return
+    }
 
     if (mostrarSeleccionRegistro) {
         when (tipoRegistroSeleccionado) {
@@ -67,7 +109,7 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
                 onRegistroExitoso = {
                     tipoRegistroSeleccionado = null
                     mostrarSeleccionRegistro = false
-                    onLoginExitoso("inicio")
+                    onLoginExitoso("inicio", "")
                 }
             )
 
@@ -84,27 +126,94 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
         return
     }
 
+    suspend fun obtenerDocumentoUsuario(uid: String, correoLimpio: String): DocumentSnapshot? {
+        val porUid = db.collection("usuarios").document(uid).get().await()
+        if (porUid.exists()) return porUid
+
+        if (correoLimpio.isNotBlank()) {
+            val consultaCorreo = db.collection("usuarios")
+                .whereEqualTo("correo", correoLimpio)
+                .limit(1)
+                .get()
+                .await()
+            if (!consultaCorreo.isEmpty) return consultaCorreo.documents.first()
+        }
+        return null
+    }
+
+    suspend fun obtenerNombreFarmacia(uid: String, correoLimpio: String): String? {
+        val porUid = db.collection("farmacias").document(uid).get().await()
+        if (porUid.exists()) {
+            return porUid.getString("nombreComercial")
+                ?: porUid.getString("nombre")
+                ?: porUid.getString("razonSocial")
+                ?: "Panel de farmacia"
+        }
+
+        val registroPorUid = db.collection("farmacias_registro").document(uid).get().await()
+        if (registroPorUid.exists()) {
+            return registroPorUid.getString("nombreComercial")
+                ?: registroPorUid.getString("nombre")
+                ?: registroPorUid.getString("razonSocial")
+                ?: "Panel de farmacia"
+        }
+
+        if (correoLimpio.isNotBlank()) {
+            val consultaCorreo = db.collection("farmacias")
+                .whereEqualTo("correo", correoLimpio)
+                .limit(1)
+                .get()
+                .await()
+            if (!consultaCorreo.isEmpty) {
+                val doc = consultaCorreo.documents.first()
+                return doc.getString("nombreComercial")
+                    ?: doc.getString("nombre")
+                    ?: doc.getString("razonSocial")
+                    ?: "Panel de farmacia"
+            }
+        }
+        return null
+    }
+
     fun ejecutarAccion(esRegistro: Boolean) {
-        if (email.isNotBlank() && password.isNotBlank()) {
+        val correoLimpio = email.trim().lowercase()
+        val claveLimpia = password
+
+        if (correoLimpio.isNotBlank() && claveLimpia.isNotBlank()) {
             cargando = true
             errorMensaje = ""
 
-            val task = if (esRegistro) {
-                auth.createUserWithEmailAndPassword(email, password)
-            } else {
-                auth.signInWithEmailAndPassword(email, password)
-            }
-
-            task.addOnCompleteListener { result ->
-                cargando = false
-                if (result.isSuccessful) {
-                    if (email.contains("farmacia")) {
-                        onLoginExitoso("farmacia")
+            scope.launch {
+                try {
+                    val result = if (esRegistro) {
+                        auth.createUserWithEmailAndPassword(correoLimpio, claveLimpia).await()
                     } else {
-                        onLoginExitoso("inicio")
+                        auth.signInWithEmailAndPassword(correoLimpio, claveLimpia).await()
                     }
-                } else {
-                    errorMensaje = result.exception?.message ?: "Error de autenticación"
+
+                    val uid = result.user?.uid
+                        ?: throw IllegalStateException("No se pudo iniciar sesión.")
+
+                    val docUsuario = obtenerDocumentoUsuario(uid, correoLimpio)
+                    val perfilRaw = docUsuario?.getString("perfil")?.trim()?.lowercase().orEmpty()
+                    val nombreFarmacia = obtenerNombreFarmacia(uid, correoLimpio)
+
+                    cargando = false
+                    when {
+                        perfilRaw == "farmacia" || nombreFarmacia != null -> {
+                            onLoginExitoso("farmacia", nombreFarmacia ?: "Panel de farmacia")
+                        }
+                        perfilRaw == "paciente" || docUsuario != null -> {
+                            onLoginExitoso("inicio", "")
+                        }
+                        else -> {
+                            auth.signOut()
+                            errorMensaje = "La cuenta no tiene un perfil de paciente o farmacia registrado."
+                        }
+                    }
+                } catch (e: Exception) {
+                    cargando = false
+                    errorMensaje = e.message ?: "No se pudo iniciar sesión."
                 }
             }
         } else {
@@ -112,10 +221,7 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
         }
     }
 
-    // Caja principal que ocupa toda la pantalla
     Box(modifier = Modifier.fillMaxSize()) {
-
-        // 1. Imagen de fondo
         Image(
             painter = painterResource(id = R.drawable.fondo_login),
             contentDescription = null,
@@ -123,7 +229,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Contenido encima del fondo
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -142,7 +247,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
                         .padding(horizontal = 24.dp, vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Icono superior
                     Box(
                         modifier = Modifier
                             .size(80.dp)
@@ -160,7 +264,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Título
                     Text(
                         text = AnnotatedString.Builder().apply {
                             pushStyle(SpanStyle(color = azulOscuro, fontWeight = FontWeight.Bold))
@@ -183,7 +286,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // Campos de texto
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
@@ -219,7 +321,11 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black
+                        )
                     )
 
                     if (errorMensaje.isNotEmpty()) {
@@ -228,7 +334,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // Botón INGRESAR
                     Button(
                         onClick = { ejecutarAccion(esRegistro = false) },
                         modifier = Modifier
@@ -266,7 +371,6 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Botón REGISTRARSE
                     OutlinedButton(
                         onClick = {
                             tipoRegistroSeleccionado = null
@@ -276,7 +380,7 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
                             .fillMaxWidth()
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(2.dp, azulOscuro),
+                        border = BorderStroke(2.dp, azulOscuro),
                         enabled = !cargando
                     ) {
                         Row(
@@ -300,7 +404,7 @@ fun PantallaLogin(onLoginExitoso: (String) -> Unit) {
                         fontSize = 14.sp,
                         color = azulOscuro,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable { /* Lógica recuperación */ }
+                        modifier = Modifier.clickable { mostrarRecuperacion = true }
                     )
                 }
             }

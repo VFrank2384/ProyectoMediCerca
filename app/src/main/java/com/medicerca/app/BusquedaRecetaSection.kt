@@ -1,5 +1,6 @@
 package com.medicerca.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -7,15 +8,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,9 +29,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+
+private val AzulPrincipalSeccion = Color(0xFF2574C7)
+private val AzulOscuroSeccion = Color(0xFF153E6C)
+private val AzulClaroSeccion = Color(0xFF47A1F5)
+private val FondoCelesteSeccion = Color(0xFFF3F8FE)
+private val GrisClaroSeccion = Color(0xFF64748B)
+private val BordeSuaveSeccion = Color(0xFFD5E5F6)
+private val VerdeSeccion = Color(0xFF1E8E5A)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -34,6 +48,7 @@ fun BusquedaMultipleYRecetaSection(
     viewModel: PacienteViewModel,
     modifier: Modifier = Modifier,
     onConfirmarCompra: () -> Unit = {},
+    onSeguirBuscando: () -> Unit = {}
 ) {
     val state = viewModel.busquedaState
     val resumen = viewModel.resumenFarmaciaActual
@@ -55,13 +70,19 @@ fun BusquedaMultipleYRecetaSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (state.buscandoEnIa) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = AzulPrincipalSeccion,
+                trackColor = BordeSuaveSeccion
+            )
         }
 
         if (state.medicamentosSeleccionados.isNotEmpty()) {
             Text(
                 text = "Medicamentos seleccionados (${state.medicamentosSeleccionados.size}/${state.tamanoLote})",
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = AzulOscuroSeccion
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -71,8 +92,14 @@ fun BusquedaMultipleYRecetaSection(
                     InputChip(
                         selected = true,
                         onClick = { viewModel.quitarMedicamento(med) },
-                        label = { Text(med) },
-                        trailingIcon = { Text("✕") }
+                        label = { Text(med, fontWeight = FontWeight.Medium) },
+                        trailingIcon = { Text("✕") },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = AzulPrincipalSeccion,
+                            selectedLabelColor = Color.White,
+                            selectedTrailingIconColor = Color.White
+                        )
                     )
                 }
             }
@@ -82,7 +109,8 @@ fun BusquedaMultipleYRecetaSection(
             Text(
                 text = aviso,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
+                color = AzulPrincipalSeccion,
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -97,7 +125,9 @@ fun BusquedaMultipleYRecetaSection(
         if (state.candidatosReceta.isNotEmpty()) {
             Text(
                 text = "Detectados en receta (máx. ${state.tamanoLote} por lote):",
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = AzulOscuroSeccion
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -110,7 +140,15 @@ fun BusquedaMultipleYRecetaSection(
                     FilterChip(
                         selected = yaAgregado,
                         onClick = { viewModel.alternarCandidatoReceta(candidato) },
-                        label = { Text(candidato) }
+                        label = { Text(candidato) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White,
+                            labelColor = AzulOscuroSeccion,
+                            selectedContainerColor = AzulClaroSeccion.copy(alpha = 0.22f),
+                            selectedLabelColor = AzulOscuroSeccion
+                        ),
+                        border = BorderStroke(1.dp, BordeSuaveSeccion)
                     )
                 }
             }
@@ -120,9 +158,15 @@ fun BusquedaMultipleYRecetaSection(
             OutlinedButton(
                 onClick = { viewModel.cargarSiguienteLotePendientes() },
                 enabled = !state.buscandoEnIa,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, BordeSuaveSeccion)
             ) {
-                Text("Buscar siguientes ${state.pendientesReceta.size} de la receta")
+                Text(
+                    text = "Buscar siguientes ${state.pendientesReceta.size} de la receta",
+                    color = AzulPrincipalSeccion,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
 
@@ -161,14 +205,22 @@ fun BusquedaMultipleYRecetaSection(
                     }
                 )
             } else {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, BordeSuaveSeccion),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = "Farmacia seleccionada: ${resumen.farmacia}",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = AzulOscuroSeccion
                         )
 
                         if (resumen.distrito.isNotBlank()) {
@@ -179,21 +231,24 @@ fun BusquedaMultipleYRecetaSection(
                             }
                             Text(
                                 text = ubicacionTexto,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GrisClaroSeccion
                             )
                         }
 
                         Text(
                             text = "Medicamentos cubiertos: ${resumen.items.size}/${state.medicamentosSeleccionados.size.coerceAtLeast(resumen.items.size)}",
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GrisClaroSeccion
                         )
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = BordeSuaveSeccion)
 
                         resumen.items.forEach { item ->
                             Text(
                                 text = "• ${item.medicamento}: S/ ${String.format(Locale.US, "%.2f", item.precioOriginal)} → IA S/ ${String.format(Locale.US, "%.2f", item.precioFinal)} (Ahorro S/ ${String.format(Locale.US, "%.2f", item.ahorro)})",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AzulOscuroSeccion
                             )
                         }
 
@@ -205,20 +260,24 @@ fun BusquedaMultipleYRecetaSection(
                             )
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = BordeSuaveSeccion)
 
                         Text(
                             text = "Total base: S/ ${String.format(Locale.US, "%.2f", resumen.totalOriginal)}",
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GrisClaroSeccion
                         )
                         Text(
                             text = "Subtotal productos con IA: S/ ${String.format(Locale.US, "%.2f", resumen.totalProductosFinal)}",
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AzulOscuroSeccion,
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "Ahorro total en la compra: S/ ${String.format(Locale.US, "%.2f", resumen.ahorroTotal)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = VerdeSeccion,
+                            fontWeight = FontWeight.Bold
                         )
 
                         if (resumen.tieneDelivery) {
@@ -237,6 +296,7 @@ fun BusquedaMultipleYRecetaSection(
                                 Text(
                                     text = "¿Aceptar delivery? ($etiquetaCosto)",
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = AzulOscuroSeccion,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Switch(
@@ -244,67 +304,64 @@ fun BusquedaMultipleYRecetaSection(
                                     onCheckedChange = { aceptado ->
                                         aceptarDelivery = aceptado
                                         viewModel.actualizarAceptacionDelivery(aceptado)
-                                    }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = AzulPrincipalSeccion
+                                    )
                                 )
                             }
 
                             if (aceptarDelivery) {
                                 Text(
                                     text = "Delivery aplicado: $etiquetaCosto",
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = VerdeSeccion,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
 
                         Text(
                             text = "Total final: S/ ${String.format(Locale.US, "%.2f", montoFinalConDelivery)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = AzulOscuroSeccion
                         )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { viewModel.buscarOtrasOfertas() },
-                                enabled = !state.buscandoEnIa,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Buscar otras ofertas")
-                            }
-                            Button(
-                                onClick = { onConfirmarCompra() },
-                                enabled = !state.buscandoEnIa && resumen.items.isNotEmpty(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Pagar compra")
-                            }
-                        }
                     }
                 }
             }
         } else if (resultados.isNotEmpty()) {
             resultados.forEach { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = FondoCelesteSeccion),
+                    border = BorderStroke(1.dp, BordeSuaveSeccion)
+                ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(text = item.medicamento, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = item.medicamento,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AzulOscuroSeccion
+                        )
                         Text(
                             text = item.error ?: "Medicamento no encontrado en el catálogo",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
                         OutlinedButton(
-                            onClick = { viewModel.buscarOtrasOfertas() },
+                            onClick = { onSeguirBuscando() },
                             enabled = !state.buscandoEnIa,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BordeSuaveSeccion)
                         ) {
-                            Text("Buscar otras ofertas")
+                            Text("Buscar otras ofertas", color = AzulPrincipalSeccion, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

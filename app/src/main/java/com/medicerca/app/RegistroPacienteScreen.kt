@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.LocalAutofillHighlightBrush
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -47,12 +48,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -245,7 +248,7 @@ fun RegistroPacienteScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(aceptaTerminos, onCheckedChange = null,
-                        colors = CheckboxDefaults.colors(checkedColor = AzulPrincipal))
+                        colors = CheckboxDefaults.colors(checkedColor = AzulPrincipal, checkmarkColor = Color.White))
                     Text(
                         buildAnnotatedString {
                             append("Acepto los ")
@@ -315,49 +318,61 @@ private fun CampoPaciente(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(etiqueta, style = MaterialTheme.typography.labelLarge, color = AzulOscuro, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = valor,
-            onValueChange = cambiar,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = etiqueta },
-            placeholder = { Text(ejemplo) },
-            singleLine = true,
-            shape = RoundedCornerShape(13.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = teclado),
-            visualTransformation = if (alternarClave != null && !mostrarClave) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
-            leadingIcon = {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(icono, null, modifier = Modifier.size(21.dp), tint = AzulOscuro)
-                    Spacer(Modifier.width(9.dp))
-                    VerticalDivider(Modifier.height(20.dp), color = Color(0xFFB9CDDF))
-                }
-            },
-            prefix = prefijo?.let { codigo -> { Text(codigo) } },
-            trailingIcon = alternarClave?.let { alternar ->
-                {
-                    IconButton(onClick = alternar) {
-                        Icon(
-                            if (mostrarClave) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            if (mostrarClave) "Ocultar contraseña" else "Mostrar contraseña"
-                        )
+        CompositionLocalProvider(LocalAutofillHighlightBrush provides SolidColor(Color.Transparent)) {
+            OutlinedTextField(
+                value = valor,
+                onValueChange = cambiar,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = etiqueta },
+                placeholder = { Text(ejemplo) },
+                singleLine = true,
+                shape = RoundedCornerShape(13.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = teclado),
+                visualTransformation = if (alternarClave != null && !mostrarClave) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                leadingIcon = {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icono, null, modifier = Modifier.size(21.dp), tint = AzulOscuro)
+                        Spacer(Modifier.width(9.dp))
+                        VerticalDivider(Modifier.height(20.dp), color = Color(0xFFB9CDDF))
                     }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = AzulPrincipal,
-                unfocusedBorderColor = Color(0xFFB9CDDF),
-                unfocusedPlaceholderColor = GrisClaro,
-                focusedPlaceholderColor = GrisClaro
+                },
+                prefix = prefijo?.let { codigo -> { Text(codigo) } },
+                trailingIcon = alternarClave?.let { alternar ->
+                    {
+                        IconButton(onClick = alternar) {
+                            Icon(
+                                if (mostrarClave) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                if (mostrarClave) "Ocultar contraseña" else "Mostrar contraseña"
+                            )
+                        }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = AzulOscuro,
+                    unfocusedTextColor = AzulOscuro,
+                    disabledTextColor = AzulOscuro,
+                    disabledContainerColor = Color.White,
+                    unfocusedLabelColor = AzulOscuro,
+                    focusedTrailingIconColor = AzulOscuro,
+                    unfocusedTrailingIconColor = AzulOscuro,
+                    focusedPrefixColor = AzulOscuro,
+                    unfocusedPrefixColor = AzulOscuro,
+                    cursorColor = AzulPrincipal,
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = AzulPrincipal,
+                    unfocusedBorderColor = Color(0xFFB9CDDF),
+                    unfocusedPlaceholderColor = GrisClaro,
+                    focusedPlaceholderColor = GrisClaro
+                )
             )
-        )
+        }
         ayuda?.let { Text(it, color = GrisClaro, style = MaterialTheme.typography.bodySmall) }
     }
 }

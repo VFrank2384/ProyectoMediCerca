@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import java.util.Locale
 
 data class CompraHistorialCliente(
     val medicamento: String,
@@ -35,6 +38,7 @@ data class PedidoFarmacia(
     val fecha: Long = 0L,
     val estado: String = "Pendiente",
     val modalidad: String = "MediCerca IA • Delivery",
+    val aprobadoPorFarmacia: Boolean = false,
     val confirmadoPorCliente: Boolean = false,
     val avisoRecepcionFarmacia: String = ""
 )
@@ -88,7 +92,17 @@ object CatalogoFarmaceutico {
 class FarmaciaViewModel : ViewModel() {
 
     private val db = FirebaseFirestore.getInstance()
-    val nombreFarmacia = "Farmacia San Carlos"
+    private val auth = FirebaseAuth.getInstance()
+
+    var nombreFarmacia by mutableStateOf("")
+        private set
+    var errorPerfil by mutableStateOf<String?>(null)
+        private set
+
+    private var listenerProductos: ListenerRegistration? = null
+    private var listenerPedidos: ListenerRegistration? = null
+    private var uidActivo: String? = null
+    private var activo = true
 
     var productos by mutableStateOf(listOf<ProductoFarmacia>())
         private set
@@ -180,13 +194,95 @@ class FarmaciaViewModel : ViewModel() {
     var cargando by mutableStateOf(false)
         private set
 
+    val pedidosPendientesCount: Int
+        get() = pedidos.count { it.estado == "Pendiente" }
+
+    val productosStockBajoCount: Int
+        get() = productos.count { it.stock <= 5 }
+
+    val ventasHoyTexto: String
+        get() {
+            val total = 1250.00 + pedidos.sumOf { it.precioFinal }
+            return "S/ ${String.format(Locale.US, "%,.2f", total)}"
+        }
+
     init {
-        cargarProductos()
-        cargarPedidos()
+        inicializarSesionActual(nombreInicialSugerido = "")
     }
 
-    fun cargarProductos() {
-        db.collection("farmacias")
+    fun inicializarSesionActual(nombreInicialSugerido: String = "") {
+        val usuarioActual = auth.currentUser
+        val uid = usuarioActual?.uid
+        if (uid == null) {
+            errorPerfil = "Inicia sesión para consultar tu farmacia."
+            return
+        }
+
+        if (uidActivo == uid && nombreFarmacia.isNotBlank()) {
+            return
+        }
+
+        uidActivo = uid
+        errorPerfil = null
+        listenerProductos?.remove()
+        listenerPedidos?.remove()
+
+        if (nombreInicialSugerido.isNotBlank()) {
+            nombreFarmacia = nombreInicialSugerido.trim()
+            cargarProductos()
+            cargarPedidos()
+        }
+
+        db.collection("farmacias_registro").document(uid).get()
+            .addOnSuccessListener { docRegistro ->
+                if (!activo || auth.currentUser?.uid != uid) return@addOnSuccessListener
+                val nombreRegistro = docRegistro.getString("nombreComercial")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: docRegistro.getString("nombre")?.takeIf { it.isNotBlank() }
+
+                if (nombreRegistro != null) {
+                    nombreFarmacia = nombreRegistro.trim()
+                    cargarProductos()
+                    cargarPedidos()
+                } else {
+                    db.collection("farmacias").whereEqualTo("uid", uid).limit(1).get()
+                        .addOnSuccessListener { snapFarm ->
+                            if (!activo || auth.currentUser?.uid != uid) return@addOnSuccessListener
+                            val docFarm = snapFarm.documents.firstOrNull()
+                            val nombreFarm = docFarm?.getString("nombreComercial")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: docFarm?.getString("nombre")?.takeIf { it.isNotBlank() }
+                                ?: nombreInicialSugerido.takeIf { it.isNotBlank() }
+
+                            if (nombreFarm.isNullOrBlank()) {
+                                errorPerfil = "La cuenta no tiene un nombre comercial registrado."
+                            } else {
+                                nombreFarmacia = nombreFarm.trim()
+                                cargarProductos()
+                                cargarPedidos()
+                            }
+                        }
+                        .addOnFailureListener {
+                            errorPerfil = "No se pudo cargar el perfil de la farmacia."
+                        }
+                }
+            }
+            .addOnFailureListener {
+                errorPerfil = "No se pudo cargar el perfil de la farmacia."
+            }
+    }
+
+    override fun onCleared() {
+        activo = false
+        listenerProductos?.remove()
+        listenerPedidos?.remove()
+        super.onCleared()
+    }
+
+    private fun cargarProductos() {
+        listenerProductos?.remove()
+        if (nombreFarmacia.isBlank()) return
+        listenerProductos = db.collection("farmacias")
             .whereEqualTo("nombre", nombreFarmacia)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -223,8 +319,10 @@ class FarmaciaViewModel : ViewModel() {
             }
     }
 
-    fun cargarPedidos() {
-        db.collection("pedidos")
+    private fun cargarPedidos() {
+        listenerPedidos?.remove()
+        if (nombreFarmacia.isBlank()) return
+        listenerPedidos = db.collection("pedidos")
             .whereEqualTo("farmacia", nombreFarmacia)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
@@ -232,6 +330,10 @@ class FarmaciaViewModel : ViewModel() {
                     val cant = (doc.getLong("cantidad") ?: 1L).toInt().coerceAtLeast(1)
                     val pOrig = doc.getDouble("precioOriginal") ?: 0.0
                     val pFin = doc.getDouble("precioFinal") ?: pOrig
+                    val estadoActual = doc.getString("estado") ?: "Pendiente"
+                    val aprobadoGuardado = doc.getBoolean("aprobadoPorFarmacia")
+                        ?: (estadoActual != "Pendiente")
+
                     PedidoFarmacia(
                         id = doc.id,
                         medicamento = doc.getString("medicamento") ?: "Medicamento",
@@ -239,8 +341,9 @@ class FarmaciaViewModel : ViewModel() {
                         precioOriginal = pOrig,
                         precioFinal = pFin,
                         fecha = doc.getLong("fecha") ?: 0L,
-                        estado = doc.getString("estado") ?: "Pendiente",
+                        estado = estadoActual,
                         modalidad = doc.getString("modalidad") ?: "MediCerca IA • Delivery",
+                        aprobadoPorFarmacia = aprobadoGuardado,
                         confirmadoPorCliente = doc.getBoolean("confirmadoPorCliente") ?: false,
                         avisoRecepcionFarmacia = doc.getString("avisoRecepcionFarmacia").orEmpty()
                     )
@@ -314,9 +417,22 @@ class FarmaciaViewModel : ViewModel() {
             )
     }
 
-    fun actualizarEstadoPedido(pedidoId: String, nuevoEstado: String) {
+    fun aprobarCompraPedido(pedidoId: String) {
         db.collection("pedidos").document(pedidoId)
-            .update("estado", nuevoEstado)
+            .update(
+                mapOf(
+                    "aprobadoPorFarmacia" to true,
+                    "estado" to "Pendiente"
+                )
+            )
+    }
+
+    fun actualizarEstadoPedido(pedidoId: String, nuevoEstado: String) {
+        val updates = mutableMapOf<String, Any>("estado" to nuevoEstado)
+        if (nuevoEstado == "En camino" || nuevoEstado == "Completado" || nuevoEstado == "Entregado") {
+            updates["aprobadoPorFarmacia"] = true
+        }
+        db.collection("pedidos").document(pedidoId).update(updates)
     }
 
     fun registrarVentaDirecta(
@@ -339,7 +455,9 @@ class FarmaciaViewModel : ViewModel() {
             "precioOriginal" to total,
             "precioFinal" to total,
             "fecha" to System.currentTimeMillis(),
-            "estado" to "Entregado",
+            "estado" to "Completado",
+            "aprobadoPorFarmacia" to true,
+            "confirmadoPorCliente" to true,
             "modalidad" to "Mostrador • Venta directa"
         )
         db.collection("pedidos")

@@ -58,11 +58,13 @@ enum class ModuloFarmacia(val titulo: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaFarmacia(
+    moduloInicial: ModuloFarmacia = ModuloFarmacia.INICIO,
+    onVolverPanelPrincipal: () -> Unit = {},
     onAgregarMedicamento: () -> Unit = {},
     onCerrarSesion: () -> Unit = {},
     farmaciaViewModel: FarmaciaViewModel = viewModel()
 ) {
-    var moduloActual by remember { mutableStateOf(ModuloFarmacia.INICIO) }
+    var moduloActual by remember(moduloInicial) { mutableStateOf(moduloInicial) }
     var mostrarDialogoProducto by remember { mutableStateOf(false) }
     var mostrarDialogoVenta by remember { mutableStateOf(false) }
     var mostrarDialogoCliente by remember { mutableStateOf(false) }
@@ -73,24 +75,24 @@ fun PantallaFarmacia(
     val ventasPedidos = farmaciaViewModel.pedidos.sumOf { it.precioFinal }
     val ventasTotalesMostradas = 8750.00 + ventasPedidos
 
-    val confirmacionesPorCompletar = remember(farmaciaViewModel.pedidos) {
-        farmaciaViewModel.pedidos.count {
-            it.estado != "Entregado" && it.confirmadoPorCliente
-        }
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (moduloActual != ModuloFarmacia.INICIO) {
-                        IconButton(onClick = { moduloActual = ModuloFarmacia.INICIO }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Volver",
-                                tint = AzulOscuro
-                            )
+                    IconButton(
+                        onClick = {
+                            if (moduloActual != moduloInicial) {
+                                moduloActual = moduloInicial
+                            } else {
+                                onVolverPanelPrincipal()
+                            }
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = AzulOscuro
+                        )
                     }
                 },
                 title = {
@@ -117,12 +119,9 @@ fun PantallaFarmacia(
                     BadgedBox(
                         badge = {
                             val pendientes = farmaciaViewModel.pedidos.count { it.estado == "Pendiente" }
-                            val totalBadge = pendientes + confirmacionesPorCompletar
-                            if (totalBadge > 0) {
-                                Badge(
-                                    containerColor = if (confirmacionesPorCompletar > 0) VerdeEstado else Color(0xFFE53935)
-                                ) {
-                                    Text("$totalBadge", color = Color.White, fontSize = 10.sp)
+                            if (pendientes > 0) {
+                                Badge(containerColor = Color(0xFFE53935)) {
+                                    Text("$pendientes", color = Color.White, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -203,7 +202,7 @@ fun PantallaFarmacia(
             when (moduloActual) {
                 ModuloFarmacia.INICIO -> VistaDashboardFarmacia(
                     ventasTotales = ventasTotalesMostradas,
-                    cantidadPedidosPendientes = farmaciaViewModel.pedidos.count { it.estado == "Pendiente" } + confirmacionesPorCompletar,
+                    cantidadPedidosPendientes = farmaciaViewModel.pedidos.count { it.estado == "Pendiente" },
                     cantidadProductos = farmaciaViewModel.productos.size,
                     onSeleccionarModulo = { moduloActual = it }
                 )
@@ -226,6 +225,7 @@ fun PantallaFarmacia(
                 )
                 ModuloFarmacia.PEDIDOS -> VistaPedidosFarmacia(
                     pedidos = farmaciaViewModel.pedidos,
+                    onAprobarCompra = { id -> farmaciaViewModel.aprobarCompraPedido(id) },
                     onCambiarEstado = { id, estado ->
                         farmaciaViewModel.actualizarEstadoPedido(id, estado)
                     }
@@ -479,7 +479,7 @@ private fun AccionRapidaCard(
                         .size(18.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("$badge", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp)
+                        Text("$badge", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -523,9 +523,6 @@ private fun ProductoVendidoCard(nombre: String, cantidad: String, precio: String
     }
 }
 
-// =========================================================================
-// MÓDULO 1: VENTAS
-// =========================================================================
 @Composable
 private fun VistaVentasFarmacia(
     ventasTotales: Double,
@@ -638,9 +635,6 @@ private fun VistaVentasFarmacia(
     }
 }
 
-// =========================================================================
-// MÓDULO 2: PRODUCTOS
-// =========================================================================
 @Composable
 private fun VistaProductosFarmacia(
     productos: List<ProductoFarmacia>,
@@ -809,9 +803,6 @@ private fun VistaProductosFarmacia(
     }
 }
 
-// =========================================================================
-// MÓDULO 3: CLIENTES
-// =========================================================================
 @Composable
 private fun VistaClientesFarmacia(
     clientes: List<ClienteFarmacia>,
@@ -890,19 +881,14 @@ private fun VistaClientesFarmacia(
     }
 }
 
-// =========================================================================
-// MÓDULO 4: PEDIDOS
-// =========================================================================
 @Composable
 private fun VistaPedidosFarmacia(
     pedidos: List<PedidoFarmacia>,
+    onAprobarCompra: (String) -> Unit,
     onCambiarEstado: (String, String) -> Unit
 ) {
     val formatoFecha = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val formatoHora = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val pedidosConfirmados = remember(pedidos) {
-        pedidos.filter { it.estado != "Entregado" && it.confirmadoPorCliente }
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -911,36 +897,6 @@ private fun VistaPedidosFarmacia(
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (pedidosConfirmados.isNotEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = VerdeEstado.copy(alpha = 0.12f)),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = VerdeEstado
-                        )
-                        Text(
-                            text = "Alerta: Doña Rosa confirmó recepción en ${pedidosConfirmados.size} pedido(s). Ya puedes pulsar Completar.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = VerdeEstado
-                        )
-                    }
-                }
-            }
-        }
-
         if (pedidos.isEmpty()) {
             item {
                 Card(
@@ -972,16 +928,22 @@ private fun VistaPedidosFarmacia(
             }
         } else {
             items(pedidos, key = { it.id }) { pedido ->
-                val colorEstado = when (pedido.estado) {
-                    "Entregado" -> VerdeEstado
-                    "Aprobado", "En camino" -> AzulPrincipal
+                val esCompletado = pedido.estado == "Completado" || pedido.estado == "Entregado"
+                val colorEstado = when {
+                    esCompletado -> VerdeEstado
+                    pedido.estado == "En camino" -> AzulPrincipal
+                    pedido.aprobadoPorFarmacia -> AzulClaro
                     else -> NaranjaEstado
+                }
+                val etiquetaEstado = when {
+                    esCompletado -> "Completado"
+                    pedido.estado == "En camino" -> "En camino"
+                    pedido.aprobadoPorFarmacia -> "Pendiente • Aprobado"
+                    else -> "Pendiente"
                 }
                 val ahorroPedido = (pedido.precioOriginal - pedido.precioFinal).coerceAtLeast(0.0)
                 val fechaStr = if (pedido.fecha > 0L) formatoFecha.format(Date(pedido.fecha)) else "Hoy"
                 val horaStr = if (pedido.fecha > 0L) formatoHora.format(Date(pedido.fecha)) else "--:--"
-                val esDelivery = pedido.modalidad.contains("Delivery", ignoreCase = true)
-                val puedeCompletar = !esDelivery || pedido.confirmadoPorCliente
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1005,7 +967,7 @@ private fun VistaPedidosFarmacia(
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = pedido.estado,
+                                    text = etiquetaEstado,
                                     color = colorEstado,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
@@ -1020,12 +982,6 @@ private fun VistaPedidosFarmacia(
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = GrisOscuro
-                        )
-                        Text(
-                            text = "Cliente Doña Rosa",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            color = AzulOscuro
                         )
                         Text(
                             text = "Cantidad: ${pedido.cantidad} unid.  •  ${pedido.modalidad}",
@@ -1075,67 +1031,67 @@ private fun VistaPedidosFarmacia(
                             }
                         }
 
-                        if (pedido.estado != "Entregado") {
+                        if (!esCompletado) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (pedido.estado == "Pendiente") {
+                            when {
+                                pedido.estado == "Pendiente" && !pedido.aprobadoPorFarmacia -> {
                                     Button(
-                                        onClick = { onCambiarEstado(pedido.id, "Aprobado") },
-                                        modifier = Modifier.weight(1f),
+                                        onClick = { onAprobarCompra(pedido.id) },
+                                        modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = VerdeEstado,
+                                            containerColor = AzulPrincipal,
                                             contentColor = Color.White
                                         ),
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Icon(Icons.Default.ThumbUp, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Aprobar compra", fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                        Text("Aprobar compra", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                                     }
                                 }
-                                if (pedido.estado == "Aprobado") {
-                                    OutlinedButton(
+                                pedido.estado == "Pendiente" && pedido.aprobadoPorFarmacia -> {
+                                    Button(
                                         onClick = { onCambiarEstado(pedido.id, "En camino") },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = AzulPrincipal,
+                                            contentColor = Color.White
+                                        ),
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp), tint = AzulOscuro)
+                                        Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Despachar", fontSize = 12.sp, color = AzulOscuro, maxLines = 1)
+                                        Text("Despachar", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                                     }
                                 }
-                                Button(
-                                    onClick = { onCambiarEstado(pedido.id, "Entregado") },
-                                    enabled = puedeCompletar,
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AzulPrincipal,
-                                        contentColor = Color.White
-                                    ),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Completar", fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                pedido.estado == "En camino" -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = if (pedido.confirmadoPorCliente) {
+                                                "Doña Rosa confirmó recepción del pedido."
+                                            } else {
+                                                "Esperando que Doña Rosa confirme recepción del pedido..."
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (pedido.confirmadoPorCliente) VerdeEstado else NaranjaEstado
+                                        )
+                                        Button(
+                                            onClick = { onCambiarEstado(pedido.id, "Completado") },
+                                            enabled = pedido.confirmadoPorCliente,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = VerdeEstado,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Completar", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                        }
+                                    }
                                 }
-                            }
-
-                            if (esDelivery && !pedido.confirmadoPorCliente) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Esperando que Doña Rosa pulse \"Pedido recibido\" en sus notificaciones.",
-                                    fontSize = 11.sp,
-                                    color = NaranjaEstado
-                                )
-                            } else if (esDelivery) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = pedido.avisoRecepcionFarmacia.ifBlank { "Doña Rosa confirmó que recibió su pedido" },
-                                    fontSize = 11.sp,
-                                    color = VerdeEstado,
-                                    fontWeight = FontWeight.SemiBold
-                                )
                             }
                         }
                     }
@@ -1145,9 +1101,6 @@ private fun VistaPedidosFarmacia(
     }
 }
 
-// =========================================================================
-// DIÁLOGOS DE DETALLE
-// =========================================================================
 @Composable
 private fun DialogoDetalleCliente(
     cliente: ClienteFarmacia,
@@ -1344,9 +1297,6 @@ private fun FilaDetalle(etiqueta: String, valor: String) {
     }
 }
 
-// =========================================================================
-// FORMULARIOS MODALES REDISEÑADOS
-// =========================================================================
 @Composable
 private fun formularioFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = FondoCeleste.copy(alpha = 0.45f),

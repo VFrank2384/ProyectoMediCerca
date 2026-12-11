@@ -53,17 +53,23 @@ object ExtractorReceta {
                         !palabrasIgnoradas.any { lower.startsWith("$it ") }
             }
 
-        val procesados = candidatosCrudos.mapNotNull { candidato ->
-            if (catalogo.isEmpty()) {
+        val vistos = mutableSetOf<String>()
+        val resultadoFinal = mutableListOf<String>()
+
+        for (candidato in candidatosCrudos) {
+            val resuelto = if (catalogo.isEmpty()) {
                 candidato
             } else {
-                corregirPorSimilitud(candidato, catalogo)
+                corregirPorSimilitud(candidato, catalogo) ?: candidato
+            }
+            val clave = normalizar(resuelto)
+            if (clave.isNotEmpty() && vistos.add(clave)) {
+                resultadoFinal.add(resuelto)
+                if (resultadoFinal.size == 10) break
             }
         }
 
-        return procesados
-            .distinctBy { normalizar(it) }
-            .take(10)
+        return resultadoFinal
     }
 
     private fun corregirPorSimilitud(texto: String, catalogo: List<String>): String? {
@@ -84,15 +90,15 @@ object ExtractorReceta {
             val dist = distanciaLevenshtein(claveTexto, claveItem)
             val maxLen = maxOf(claveTexto.length, claveItem.length)
             val similitud = (maxLen - dist).toDouble() / maxLen.toDouble()
-            val mismoInicio = claveTexto.take(2) == claveItem.take(2)
+            val mismoInicio = claveTexto.firstOrNull() == claveItem.firstOrNull()
 
             val limitePermitido = when {
                 claveItem.length <= 6 -> 2
-                claveItem.length <= 9 -> 3
-                else -> 4
+                claveItem.length <= 9 -> 4
+                else -> 5
             }
 
-            if (dist <= limitePermitido && similitud >= 0.50 && (mismoInicio || similitud >= 0.65)) {
+            if (dist <= limitePermitido && similitud >= 0.45 && (mismoInicio || similitud >= 0.60)) {
                 if (similitud > mejorPuntaje) {
                     mejorPuntaje = similitud
                     mejorCandidato = item

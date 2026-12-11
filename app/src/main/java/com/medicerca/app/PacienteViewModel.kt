@@ -46,6 +46,7 @@ data class NotificacionPaciente(
     val hora: String,
     val esOferta: Boolean = false,
     val pedidoId: String? = null,
+    val estadoPedido: String = "",
     val deliveryAceptado: Boolean = false,
     val confirmadoPorCliente: Boolean = false
 )
@@ -288,6 +289,7 @@ class PacienteViewModel : ViewModel() {
             "precioFinal" to montoTotal,
             "fecha" to ahora,
             "estado" to "Pendiente",
+            "aprobadoPorFarmacia" to false,
             "modalidad" to if (deliveryAceptado) "MediCerca IA • Delivery" else "MediCerca IA • Retiro en farmacia",
             "deliveryAceptado" to deliveryAceptado,
             "confirmadoPorCliente" to false,
@@ -405,11 +407,15 @@ class PacienteViewModel : ViewModel() {
                 val resumenes = mutableListOf<ResumenCompraFarmacia>()
 
                 for (farmDoc in farmaciasSnap.documents) {
-                    val nombreFarmacia = farmDoc.getString("nombre")?.trim()
-                        ?.takeIf { it.isNotEmpty() } ?: farmDoc.id
+                    val nombreFarmacia = farmDoc.getString("nombreComercial")?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: farmDoc.getString("nombre")?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: farmDoc.id
                     val distritoFarmacia = farmDoc.getString("distrito")?.trim().orEmpty()
                     val direccionFarmacia = farmDoc.getString("direccion")?.trim().orEmpty()
-                    val tieneDelivery = farmDoc.getBoolean("tiene_delivery") ?: false
+                    val tieneDelivery = farmDoc.getBoolean("tiene_delivery")
+                        ?: (farmDoc.get("servicios") as? Map<*, *>)?.get("delivery") as? Boolean
+                        ?: false
                     val costoDelivery = farmDoc.getDouble("costo_delivery") ?: 0.0
 
                     if (conDelivery && !tieneDelivery) continue
@@ -418,14 +424,17 @@ class PacienteViewModel : ViewModel() {
                     val mejorPrecioPorClave = mutableMapOf<String, Double>()
 
                     for (pDoc in prodsSnap.documents) {
-                        val stock = (pDoc.getLong("cantidad_disponible") ?: 1L).toInt()
+                        val stock = (pDoc.getLong("cantidad_disponible")
+                            ?: pDoc.getLong("stock")
+                            ?: 1L).toInt()
                         if (stock <= 0) continue
 
                         val precio = pDoc.getDouble("precio") ?: continue
                         val etiquetas = listOfNotNull(
                             pDoc.getString("nombre"),
                             pDoc.getString("nombre_comun"),
-                            pDoc.getString("nombre_comercial")
+                            pDoc.getString("nombre_comercial"),
+                            pDoc.getString("medicamento")
                         ).map { normalizarTexto(it) }.filter { it.isNotEmpty() }.distinct()
 
                         for (clave in etiquetas) {
@@ -561,7 +570,7 @@ class PacienteViewModel : ViewModel() {
                     val codigoGuardado = doc.getString("codigoOrden")?.takeIf { it.isNotBlank() }
                         ?: "#ORD-${doc.id.takeLast(6).uppercase()}"
                     val tiempo = when (estado) {
-                        "Entregado" -> "Entregado"
+                        "Completado", "Entregado" -> "Completado"
                         "En camino" -> "15 - 20 min"
                         else -> "Preparando pedido (25 min)"
                     }
@@ -587,8 +596,8 @@ class PacienteViewModel : ViewModel() {
 
                 val avisosPedidos = lista.take(5).map { compra ->
                     val detalleEstado = when (compra.estado) {
-                        "Entregado" -> "Tu pedido ${compra.codigoOrden} de ${compra.medicamento} ya fue entregado."
-                        "En camino" -> "Tu pedido ${compra.codigoOrden} está en camino desde ${compra.farmacia}. Llegada aprox: ${compra.tiempoLlegadaEstimado}."
+                        "Completado", "Entregado" -> "Tu pedido ${compra.codigoOrden} de ${compra.medicamento} fue completado."
+                        "En camino" -> "Tu pedido ${compra.codigoOrden} está en camino desde ${compra.farmacia}. Toca aquí cuando lo recibas."
                         else -> "Pedido ${compra.codigoOrden} recibido por ${compra.farmacia}. Tiempo estimado: ${compra.tiempoLlegadaEstimado}."
                     }
                     NotificacionPaciente(
@@ -598,6 +607,7 @@ class PacienteViewModel : ViewModel() {
                         hora = formatoHora.format(Date(compra.fechaMillis)),
                         esOferta = false,
                         pedidoId = compra.id,
+                        estadoPedido = compra.estado,
                         deliveryAceptado = compra.deliveryAceptado,
                         confirmadoPorCliente = compra.confirmadoPorCliente
                     )
